@@ -114,6 +114,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .viewer-toolbar, .viewer-figure, .viewer-figure img { -webkit-user-select: none; user-select: none; }
 .viewer-back { display: inline-flex; align-items: center; gap: 8px; padding: 9px 5px; border: 0; background: transparent; font: 500 13px/1.4 var(--display-font); }
 .viewer-back:hover { color: var(--blue); }
+.paper-viewer[data-pointer-open] .viewer-back:focus { outline: none; }
 .viewer-browse { display: flex; align-items: center; gap: 14px; }
 .viewer-previous, .viewer-next { display: grid; place-items: center; width: 34px; height: 34px; background: white; border: 1px solid var(--line); border-radius: 6px; }
 .viewer-previous:hover:enabled, .viewer-next:hover:enabled { background: var(--soft); border-color: #cbd6e5; }

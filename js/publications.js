@@ -138,12 +138,14 @@
       viewer.scrollTop = 0;
     }
 
-    function openViewer(paper, button) {
+    function openViewer(paper, event) {
       const index = visiblePapers.indexOf(paper);
       if (index === -1) return;
-      opener = button;
+      opener = event.currentTarget;
       showPaper(index);
       document.body.classList.add('viewer-is-open');
+      // WebKit can match :focus-visible on the dialog's first button after a tap.
+      viewer.toggleAttribute('data-pointer-open', Boolean(event.pointerType) || event.detail > 0);
       viewer.showModal();
       back.focus({ preventScroll: true });
     }
@@ -164,7 +166,7 @@
         thumbnail.addEventListener('error', recover);
         if (thumbnail.complete && !thumbnail.naturalWidth) recover();
       }
-      if (button) button.addEventListener('click', () => openViewer(paper, button));
+      if (button) button.addEventListener('click', event => openViewer(paper, event));
     });
     search.addEventListener('input', filterPapers);
     clearSearch.addEventListener('click', resetFilter);
@@ -180,6 +182,7 @@
     previous.addEventListener('click', () => showPaper(currentIndex - 1));
     next.addEventListener('click', () => showPaper(currentIndex + 1));
     viewer.addEventListener('keydown', event => {
+      viewer.removeAttribute('data-pointer-open');
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
           event.target.closest('input, textarea, select, [contenteditable="true"]')) return;
       if (event.key === 'ArrowLeft' && currentIndex > 0) {
