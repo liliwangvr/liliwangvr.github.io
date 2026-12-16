@@ -1,8 +1,142 @@
-/* Publication search, year navigation, and full-figure viewing. */
+/* Publication search, year navigation, figures, and citations. */
 (() => {
   'use strict';
 
+  async function copyText(element) {
+    try {
+      await navigator.clipboard.writeText(element.textContent);
+      return true;
+    } catch {
+      // Keep the text selected for manual copying if the browser blocks both methods.
+      if (!element.isConnected || !element.closest('dialog[open]')) return false;
+      const selection = window.getSelection();
+      selection.selectAllChildren(element);
+      try {
+        if (!document.execCommand('copy')) return false;
+        selection.removeAllRanges();
+        return true;
+      } catch {
+        return false;
+      }
+    }
+  }
+
+  function expandViewerDoi(content) {
+    // Reuse the verified link in the cloned details. The list keeps its short label.
+    const link = content.querySelector('.paper-links a[href^="https://doi.org/"]');
+    if (!link) return;
+    const row = document.querySelector('#viewer-doi-template').content.firstElementChild.cloneNode(true);
+    const copy = row.querySelector('.doi-copy');
+    const icon = copy.querySelector('use');
+    const status = row.querySelector('.doi-status');
+    link.textContent = link.getAttribute('href').slice('https://doi.org/'.length);
+    link.className = 'doi-link';
+    copy.before(link);
+    content.querySelector('.paper-links').after(row);
+
+    let timer;
+    copy.addEventListener('click', async () => {
+      const copied = await copyText(link);
+      if (!row.isConnected) return;
+      clearTimeout(timer);
+      row.classList.toggle('is-copied', copied);
+      icon.setAttribute('href', copied ? '#icon-check' : '#icon-copy');
+      status.textContent = copied ? 'Copied' : 'Use Copy on the selected DOI.';
+      if (copied) {
+        timer = setTimeout(() => {
+          row.classList.remove('is-copied');
+          icon.setAttribute('href', '#icon-copy');
+          status.textContent = '';
+        }, 1800);
+      }
+    });
+  }
+
+  function initCitations() {
+    if (document.documentElement.hasAttribute('data-hide-citations')) return;
+    const dialog = document.querySelector('#citation-dialog');
+    if (!dialog) return;
+    const code = dialog.querySelector('code');
+    const download = dialog.querySelector('.citation-download');
+    const copy = dialog.querySelector('.citation-copy');
+    const status = dialog.querySelector('.citation-status');
+    let bibtex = '';
+    let opener = null;
+    let timer;
+
+    function showCopyState(copied) {
+      copy.querySelector('use').setAttribute('href', copied ? '#icon-check' : '#icon-copy');
+      copy.querySelector('span').textContent = copied ? 'Copied' : 'Copy BibTeX';
+    }
+
+    // Both the list and the figure viewer contain the paper's own citation.
+    document.addEventListener('click', event => {
+      const button = event.target.closest('.paper-cite');
+      if (!button || dialog.open) return;
+      const entry = button.closest('.paper-details').querySelector('.paper-bibtex');
+      if (!entry) return;
+      opener = button;
+      bibtex = entry.content.textContent.trim();
+      code.replaceChildren();
+      for (const part of bibtex.split(/(^@[a-z]+|^  [a-z]+(?= = ))/gm)) {
+        if (/^@|^  [a-z]/.test(part)) {
+          const field = document.createElement('span');
+          field.className = 'citation-field';
+          field.textContent = part;
+          code.append(field);
+        } else {
+          code.append(part);
+        }
+      }
+      download.href = URL.createObjectURL(new Blob([bibtex + '\n'], { type: 'application/x-bibtex;charset=utf-8' }));
+      download.download = entry.dataset.key + '.bib';
+      showCopyState(false);
+      status.textContent = '';
+      dialog.toggleAttribute('data-pointer-open', Boolean(event.pointerType || event.detail > 0));
+      document.body.classList.add('citation-is-open');
+      dialog.showModal();
+      code.parentElement.scrollTop = 0;
+    });
+
+    copy.addEventListener('click', async () => {
+      const entry = download.href;
+      clearTimeout(timer);
+      status.textContent = '';
+      const copied = await copyText(code);
+      if (!dialog.open || download.href !== entry) return;
+      showCopyState(copied);
+      if (!copied) {
+        status.textContent = 'Use Copy on the selected text, or download the .bib file.';
+        return;
+      }
+      timer = setTimeout(() => showCopyState(false), 2000);
+    });
+
+    dialog.querySelector('.citation-close').addEventListener('click', () => dialog.close());
+    dialog.addEventListener('keydown', () => dialog.removeAttribute('data-pointer-open'));
+    function isBackdrop(event) {
+      if (event.target !== dialog) return false;
+      const rect = dialog.getBoundingClientRect();
+      return event.clientX < rect.left || event.clientX > rect.right ||
+        event.clientY < rect.top || event.clientY > rect.bottom;
+    }
+    let pressedOutside = false;
+    dialog.addEventListener('pointerdown', event => { pressedOutside = isBackdrop(event); });
+    dialog.addEventListener('click', event => {
+      if (pressedOutside && isBackdrop(event)) dialog.close();
+      pressedOutside = false;
+    });
+    dialog.addEventListener('close', () => {
+      clearTimeout(timer);
+      URL.revokeObjectURL(download.href);
+      download.removeAttribute('href');
+      document.body.classList.remove('citation-is-open');
+      if (opener && opener.isConnected) opener.focus({ preventScroll: true });
+    });
+  }
+
   function initPublications() {
+    initCitations();
     const sections = [...document.querySelectorAll('.publication-year')];
     const papers = [...document.querySelectorAll('article.paper')];
     const yearLinks = [...document.querySelectorAll('.year-nav a[data-year]')];
@@ -118,6 +252,7 @@
       const heading = content.querySelector('.paper-title');
       heading.id = 'viewer-title';
       const title = heading.textContent.trim();
+      expandViewerDoi(content);
       details.replaceChildren(content);
       viewer.setAttribute('aria-labelledby', 'viewer-title');
       year.textContent = paper.dataset.year;
